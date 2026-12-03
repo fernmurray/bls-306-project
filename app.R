@@ -98,22 +98,22 @@ state_lookup <- tibble(
 #
 # 1a. Uncomment and load the CSVs you plan to use from `data/`:
 # --- YOUR CODE HERE (STEP 1a: Load CSVs from data/) --------------------------
-# qcew_raw <- read_csv(
-#   "data/bls_qcew_county.csv",
-#   col_types = cols(area_fips = col_character(), industry_code = col_character(), .default = col_guess()),
-#   show_col_types = FALSE
-# )
+qcew_raw <- read_csv(
+   "data/bls_qcew_county.csv",
+   col_types = cols(area_fips = col_character(), industry_code = col_character(), .default = col_guess()),
+   show_col_types = FALSE
+ )
 # ts_raw   <- read_csv("data/bls_timeseries.csv", show_col_types = FALSE)
 # oews_nat <- read_csv(
 #   "data/bls_oews_national.csv",
 #   col_types = cols(area = col_character(), occ_code = col_character(), .default = col_guess()),
 #   show_col_types = FALSE
 # )
-# oews_msa <- read_csv(
-#   "data/bls_oews_msa.csv",
-#   col_types = cols(area = col_character(), occ_code = col_character(), .default = col_guess()),
-#   show_col_types = FALSE
-# )
+oews_msa <- read_csv(
+   "data/bls_oews_msa.csv",
+   col_types = cols(area = col_character(), occ_code = col_character(), .default = col_guess()),
+   show_col_types = FALSE
+)
 
 
 # --- END STEP 1a -------------------------------------------------------------
@@ -129,11 +129,219 @@ state_lookup <- tibble(
 #     quits_to_layoffs, workers_per_estab, spread_ratio, pay_skew, Metro Pay Premium)
 # --- YOUR CODE HERE (STEP 1b: Clean, Audit & Engineer Features) --------------
 
+# auditing
+# Check column names and data types
+glimpse(qcew_raw)
+glimpse(oews_msa)
+
+# Audit missing values
+colSums(is.na(qcew_raw))
+colSums(is.na(oews_msa))
+
+# Check duplicate rows
+sum(duplicated(qcew_raw))
+sum(duplicated(oews_msa))
+
+# Check occupational and industry groups
+unique(qcew_raw$industry_label)
+unique(qcew_raw$own_code)
+unique(qcew_raw$agglvl_code)
+unique(oews_msa$o_group)
+
+# QCEW data cleaning
+# Remove non-county rows and territories
+qcew_clean <- qcew_raw |>
+  mutate(state_fips = str_sub(area_fips, 1, 2)) |>
+  filter(!str_ends(area_fips, "000"),
+         !str_ends(area_fips, "999"),
+         state_fips <= "56") |>
+  left_join(state_lookup, by = "state_fips") |>
+  distinct() |>
+  
+  # Remove invalid employment and wage values
+  filter(!is.na(annual_avg_emplvl),
+         annual_avg_emplvl > 0,
+         !is.na(avg_annual_pay),
+         avg_annual_pay > 0)
+
+#OEWS data cleaning
+# Filter to detailed cross-industry occupations
+oews_clean <- oews_msa |>
+  filter(o_group == "detailed",
+         i_group == "cross-industry") |>
+  distinct() |>
+  
+  # Clean annual wages
+  filter(!is.na(a_median), a_median > 0) |>
+  
+  # Clean employment
+  filter(!is.na(tot_emp), tot_emp > 0) |>
+  
+  # Clean local job mix
+  filter(!is.na(jobs_1000), jobs_1000 > 0) |>
+  
+  # Clean occupational specialization
+  filter(!is.na(loc_quotient), loc_quotient > 0)
+
+# FEATURE ENGINEERING
+
+# FEATURE ENGINEERING
+
+# Calculate geographic wage premiums
+oews_clean <- oews_clean |>
+  group_by(occ_code) |>
+  mutate(
+    avg_metro_wage = mean(a_median),
+    wage_premium = 100 * (a_median / avg_metro_wage - 1)
+  ) |>
+  ungroup() |>
+  
+  # Convert local employment concentration to a percentage
+  mutate(job_percentage = jobs_1000 / 10)
+# Select metropolitan areas
+oews_selected <- oews_clean |>
+  filter(area %in% c("14460", "19820", "29820",
+                     "41940", "47900")) |>
+  mutate(
+    metro = case_when(
+      area == "14460" ~ "Boston",
+      area == "19820" ~ "Detroit",
+      area == "29820" ~ "Las Vegas",
+      area == "41940" ~ "San Jose",
+      area == "47900" ~ "Washington"
+    )
+  )
+
+# Select corresponding central counties
+qcew_selected <- qcew_clean |>
+  filter(area_fips %in% c("25025", "26163", "32003",
+                          "06085", "11001")) |>
+  mutate(
+    metro = case_when(
+      area_fips == "25025" ~ "Boston",
+      area_fips == "26163" ~ "Detroit",
+      area_fips == "32003" ~ "Las Vegas",
+      area_fips == "06085" ~ "San Jose",
+      area_fips == "11001" ~ "Washington"
+    )
+  )
+# ADDITIONAL DATA AUDIT
+
+
+# Check county coverage by industry
+print(
+  qcew_clean |>
+    filter(own_code == 5) |>
+    group_by(industry_label) |>
+    summarise(counties = n_distinct(area_fips))
+)
+
+# Inspect extreme location quotients
+print(
+  oews_selected |>
+    arrange(desc(loc_quotient)) |>
+    select(metro, occ_title, tot_emp, loc_quotient) |>
+    head(10)
+)
+
+# Test minimum employment cutoffs
+# No additional employment cutoff
+print(
+  oews_selected |>
+    summarise(
+      observations = n(),
+      max_lq = max(loc_quotient),
+      median_lq = median(loc_quotient)
+    )
+)
+
+# Minimum 500 employees
+print(
+  oews_selected |>
+    filter(tot_emp >= 500) |>
+    summarise(
+      observations = n(),
+      max_lq = max(loc_quotient),
+      median_lq = median(loc_quotient)
+    )
+)
+
+# Minimum 1000 employees
+print(
+  oews_selected |>
+    filter(tot_emp >= 1000) |>
+    summarise(
+      observations = n(),
+      max_lq = max(loc_quotient),
+      median_lq = median(loc_quotient)
+    )
+)
+
+# Check employment cutoff effects by metro
+print(
+  oews_selected |>
+    group_by(metro) |>
+    summarise(
+      total = n(),
+      retained_500 = sum(tot_emp >= 500),
+      retained_1000 = sum(tot_emp >= 1000),
+      pct_retained_500 = mean(tot_emp >= 500) * 100
+    )
+)
+# Inspect county wage outliers
+print(
+  qcew_clean |>
+    arrange(desc(annual_avg_wkly_wage)) |>
+    select(area_fips, industry_label,
+           annual_avg_emplvl, annual_avg_wkly_wage) |>
+    head(10)
+)
+
+# Clean industry display labels
+qcew_selected <- qcew_selected |>
+  mutate(
+    industry_clean = str_replace_all(industry_label, "_", " "),
+    qtr = as.character(qtr)
+  )
+
+
+# Calculate total employment in each county
+county_totals <- qcew_selected |>
+  filter(industry_code == "10",
+         own_code == 0,
+         agglvl_code == 70) |>
+  select(area_fips, year,
+         total_employment = annual_avg_emplvl)
+
+# Calculate local industry mix
+qcew_selected <- qcew_selected |>
+  filter(own_code == 5, agglvl_code == 74) |>
+  left_join(county_totals, by = c("area_fips", "year")) |>
+  filter(total_employment > 0) |>
+  mutate(
+    industry_percentage = 100 * annual_avg_emplvl /
+      total_employment
+  )
+
+
+# Check observations by location
+print(count(oews_selected, metro))
+print(count(qcew_selected, metro, industry_label))
+
+# Check final missing values
+print(colSums(is.na(oews_selected)))
+print(colSums(is.na(qcew_selected)))
+
+# Check final dataset sizes
+print(dim(oews_selected))
+print(dim(qcew_selected))
+
 
 # --- END STEP 1b -------------------------------------------------------------
 
 # TODO: Replace with real dropdown choices from your cleaned dataset (e.g., sort(unique(qcew_clean$industry_clean)))
-filter_choices <- c("TODO: Load your data in STEP 1")
+# Metropolitan area dropdown choices
+filter_choices <- sort(unique(oews_selected$metro))
 
 # ==============================================================================
 # TODO (STEP 2): RUN YOUR STATISTICAL HYPOTHESIS TEST (Task 5A)
@@ -430,13 +638,13 @@ ui <- dashboardPage(
         fluidRow(
           box(
             width = 12, status = "primary",
-            h3("TODO: Your Project Title Here (BLS Labor Market Data Story)", style = "margin-top: 0; font-weight: 600;"),
-            p("TODO: Briefly state your Task 1 Focus Area (e.g., Wages/Inflation/Turnover, Industry Spotlight, Geographic Divide, or Career Earnings) and which 2+ BLS datasets you are analyzing.",
+            h3("Geographic Divides in the U.S. Labor Market", style = "margin-top: 0; font-weight: 600;"),
+            p("Focusing on Geographic Divison, using the BLS QCEW County and BLS OEWS MSA datasets",
               style = "color: #4a5568;"),
             tags$ol(
-              tags$li("TODO: Research Question 1..."),
-              tags$li("TODO: Research Question 2..."),
-              tags$li("TODO: Research Question 3...")
+              tags$li("How do wages for the same occupations vary between different metropolitan areas?"),
+              tags$li("How does occupational specialization differ across metropolitan areas?"),
+              tags$li("How does industry employment concentration differ across geographic areas?")
             )
           )
         ),
@@ -453,7 +661,7 @@ ui <- dashboardPage(
           box(
             title = "Data Cleaning & Audit Summary (Task 2)",
             status = "warning", solidHeader = TRUE, width = 6,
-            p("TODO: Summarize how you handled missing values (e.g., 2025-10-01 NAs or OEWS suppression), non-county 000/999 rows, territories, and o_group filtering."),
+            p("SUMMARY HERE"),
             tableOutput("audit_table")
           ),
           box(
@@ -635,18 +843,30 @@ server <- function(input, output, session) {
   })
 
   output$audit_table <- renderTable({
-    # TODO (Task 2): Build a summary tibble of your real audit counts (raw vs. dropped vs. clean)
     tibble(
-      `Audit Check` = c("TODO: Missing values / 2025-10-01 NAs", "TODO: Non-county / territory / o_group filter"),
-      Result        = c("Add your counts here", "Add your counts here")
+      `Audit Check` = c("Missing values",
+                        "Non-county / territory / o_group filter", "Final dataset sizes"),
+      Result = c(
+        "2,591 missing wages, 2,975 missing employment values, and 2,975 missing location quotients.",
+        "169 non-county rows, 235 territory rows, and 9,012 non-detailed occupation rows excluded.",
+        "OEWS: 150,176 to 3,078 rows. QCEW: 10,729 to 15 rows."
+      )
     )
   }, striped = TRUE, width = "100%")
 
   output$features_table <- renderTable({
     # TODO (Task 2): List the derived features you engineered and what each measures
     tibble(
-      Feature = c("TODO: Feature 1", "TODO: Feature 2"),
-      Meaning = c("Explain what Feature 1 measures", "Explain what Feature 2 measures")
+      Feature = c("avg_metro_wage",
+                  "wage_premium",
+                  "job_percentage",
+                  "industry_percentage"),
+      Meaning = c(
+        "Average occupational median wage across metros.",
+        "Percent difference from the occupational wage benchmark.",
+        "Percent of metro jobs in an occupation.",
+        "Percent of county jobs in a private-sector industry."
+      )
     )
   }, striped = TRUE, width = "100%")
 
