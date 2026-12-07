@@ -130,23 +130,6 @@ oews_msa <- read_csv(
 # --- YOUR CODE HERE (STEP 1b: Clean, Audit & Engineer Features) --------------
 
 # auditing
-# Check column names and data types
-glimpse(qcew_raw)
-glimpse(oews_msa)
-
-# Audit missing values
-colSums(is.na(qcew_raw))
-colSums(is.na(oews_msa))
-
-# Check duplicate rows
-sum(duplicated(qcew_raw))
-sum(duplicated(oews_msa))
-
-# Check occupational and industry groups
-unique(qcew_raw$industry_label)
-unique(qcew_raw$own_code)
-unique(qcew_raw$agglvl_code)
-unique(oews_msa$o_group)
 
 # QCEW data cleaning
 # Remove non-county rows and territories
@@ -228,74 +211,74 @@ qcew_selected <- qcew_clean |>
 # ADDITIONAL DATA AUDIT
 
 
-# Check county coverage by industry
-print(
-  qcew_clean |>
-    filter(own_code == 5) |>
-    group_by(industry_label) |>
-    summarise(counties = n_distinct(area_fips))
-)
-
-# Inspect extreme location quotients
-print(
-  oews_selected |>
-    arrange(desc(loc_quotient)) |>
-    select(metro, occ_title, tot_emp, loc_quotient) |>
-    head(10)
-)
-
-# Test minimum employment cutoffs
-# No additional employment cutoff
-print(
-  oews_selected |>
-    summarise(
-      observations = n(),
-      max_lq = max(loc_quotient),
-      median_lq = median(loc_quotient)
-    )
-)
-
-# Minimum 500 employees
-print(
-  oews_selected |>
-    filter(tot_emp >= 500) |>
-    summarise(
-      observations = n(),
-      max_lq = max(loc_quotient),
-      median_lq = median(loc_quotient)
-    )
-)
-
-# Minimum 1000 employees
-print(
-  oews_selected |>
-    filter(tot_emp >= 1000) |>
-    summarise(
-      observations = n(),
-      max_lq = max(loc_quotient),
-      median_lq = median(loc_quotient)
-    )
-)
-
-# Check employment cutoff effects by metro
-print(
-  oews_selected |>
-    group_by(metro) |>
-    summarise(
-      total = n(),
-      retained_500 = sum(tot_emp >= 500),
-      retained_1000 = sum(tot_emp >= 1000),
-      pct_retained_500 = mean(tot_emp >= 500) * 100
-    )
-)
-# Inspect county wage outliers
-print(
-  qcew_clean |>
-    arrange(desc(annual_avg_wkly_wage)) |>
-    select(area_fips, industry_label,
-           annual_avg_emplvl, annual_avg_wkly_wage) |>
-    head(10)
-)
+# # Check county coverage by industry
+# print(
+#   qcew_clean |>
+#     filter(own_code == 5) |>
+#     group_by(industry_label) |>
+#     summarise(counties = n_distinct(area_fips))
+# )
+# 
+# # Inspect extreme location quotients
+# print(
+#   oews_selected |>
+#     arrange(desc(loc_quotient)) |>
+#     select(metro, occ_title, tot_emp, loc_quotient) |>
+#     head(10)
+# )
+# 
+# # Test minimum employment cutoffs
+# # No additional employment cutoff
+# print(
+#   oews_selected |>
+#     summarise(
+#       observations = n(),
+#       max_lq = max(loc_quotient),
+#       median_lq = median(loc_quotient)
+#     )
+# )
+# 
+# # Minimum 500 employees
+# print(
+#   oews_selected |>
+#     filter(tot_emp >= 500) |>
+#     summarise(
+#       observations = n(),
+#       max_lq = max(loc_quotient),
+#       median_lq = median(loc_quotient)
+#     )
+# )
+# 
+# # Minimum 1000 employees
+# print(
+#   oews_selected |>
+#     filter(tot_emp >= 1000) |>
+#     summarise(
+#       observations = n(),
+#       max_lq = max(loc_quotient),
+#       median_lq = median(loc_quotient)
+#     )
+# )
+# 
+# # Check employment cutoff effects by metro
+# print(
+#   oews_selected |>
+#     group_by(metro) |>
+#     summarise(
+#       total = n(),
+#       retained_500 = sum(tot_emp >= 500),
+#       retained_1000 = sum(tot_emp >= 1000),
+#       pct_retained_500 = mean(tot_emp >= 500) * 100
+#     )
+# )
+# # Inspect county wage outliers
+# print(
+#   qcew_clean |>
+#     arrange(desc(annual_avg_wkly_wage)) |>
+#     select(area_fips, industry_label,
+#            annual_avg_emplvl, annual_avg_wkly_wage) |>
+#     head(10)
+# )
 
 # Clean industry display labels
 qcew_selected <- qcew_selected |>
@@ -336,7 +319,6 @@ print(colSums(is.na(qcew_selected)))
 print(dim(oews_selected))
 print(dim(qcew_selected))
 
-
 # --- END STEP 1b -------------------------------------------------------------
 
 # TODO: Replace with real dropdown choices from your cleaned dataset (e.g., sort(unique(qcew_clean$industry_clean)))
@@ -355,6 +337,13 @@ filter_choices <- sort(unique(oews_selected$metro))
 #   my_test_summary <- broom::tidy(my_test)
 # --- YOUR CODE HERE (STEP 2: Statistical Hypothesis Test) --------------------
 
+# Test whether wage premiums differ across metropolitan areas
+my_test <- aov(wage_premium ~ occ_code + metro,
+               data = oews_selected)
+
+my_test_summary <- broom::tidy(my_test)
+
+print(my_test_summary)
 
 # --- END STEP 2 --------------------------------------------------------------
 
@@ -384,8 +373,13 @@ ui <- dashboardPage(
       div(
         class = "sidebar-filter-card",
         div(class = "sidebar-card-title", icon("sliders-h"), " Chart Filters"),
-        selectInput("selected_industry", "Category / Sector Filter", choices = filter_choices),
-        sliderInput("min_emp", "Minimum County Employment", min = 0, max = 5000, value = 50, step = 50)
+        selectInput("selected_industry", 
+                    "Metropolitan Area",
+                    choices = c("All", filter_choices)),
+        
+        sliderInput("min_emp", 
+                    "Minimum Occupational Employment",
+                    min = 0, max = 5000, value = 0, step = 50)
       )
     ),
 
@@ -661,13 +655,20 @@ ui <- dashboardPage(
           box(
             title = "Data Cleaning & Audit Summary (Task 2)",
             status = "warning", solidHeader = TRUE, width = 6,
-            p("SUMMARY HERE"),
+            p("Both datasets were checked for missing values, duplicates, data types, and geographic coverage. Non-county rows, 
+              territories, and invalid values were removed. OEWS data was limited to detailed, cross-industry occupations to 
+              avoid double-counting. County coverage was examined for potential data suppression. Employment cutoffs of 500 
+              and 1,000 were tested but not applied because they disproportionately removed occupations from certain metros 
+              without reducing the highest location quotient."),
             tableOutput("audit_table")
           ),
           box(
             title = "Engineered Features Summary (Task 2)",
             status = "success", solidHeader = TRUE, width = 6,
-            p("TODO: List the derived features you created (e.g., Real_Wage, workers_per_estab, spread_ratio, Metro Pay Premium)."),
+            p("avg_metro_wage: Average median wage across available metros for each occupation.
+              wage_premium: Percentage above or below the occupational wage benchmark.
+              job_percentage: Percentage of metropolitan employment within an occupation.
+              industry_percentage: Percentage of total county employment within a private-sector industry."),
             tableOutput("features_table")
           )
         )
@@ -693,7 +694,12 @@ ui <- dashboardPage(
             title = "Chart 1 (Task 3 - Weighted vs. Unweighted): e.g., Violin + Boxplot + Weighted Mean",
             status = "primary", solidHeader = TRUE, width = 7,
             plotOutput("chart_1", height = 340),
-            p(tags$b("Insight: "), "TODO: Explain what Chart 1 reveals and note your BLS US000 verification check.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "), "The weighted average weekly wage is higher than the unweighted median in all three industries. Information, Tech and Media has the largest gap of $2,156 (174.2%), 
+            suggesting that employment may be concentrated in higher-paying counties. Retail has the smallest dollar gap.
+            The BLS verification check compared the calculated weighted average weekly wages to the official 2024 BLS national totals for each private-sector industry.
+              Healthcare matched exactly, Information differed by $39, and Retail differed by $10. All three calculated values were within 1.25% of the official national totals.
+              These differences may be due to supressed data that is missing from our dataset but included in the BLS data."
+              , style = "margin-top: 8px; color: #4a5568;")
           ),
           box(
             title = "Task 3 Summary Table (Typical County vs. Typical Worker)",
@@ -705,42 +711,54 @@ ui <- dashboardPage(
         # Charts 2 & 3
         fluidRow(
           box(
-            title = "Chart 2: TODO (e.g., Indexed Line or Histogram + Density)",
+            title = "Chart 2: Distribution of Occupational Wage Premiums",
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("chart_2", height = 330),
-            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 2.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "), "Most occupations have wages close to or slightly above their occupational wage benchmark. However, 
+            the distribution is right-skewed, meaning some occupations earn substantially more than their benchmark, 
+              while relatively few earn substantially less. This suggests that geographic wage advantages are not equally distributed across occupations.", style = "margin-top: 8px; color: #4a5568;")
           ),
           box(
-            title = "Chart 3: TODO (e.g., Calendar Heatmap or Faceted Small Multiples)",
+            title = "Chart 3: Geographic Wage Gaps",
             status = "primary", solidHeader = TRUE, width = 6,
-            plotOutput("chart_3", height = 330),
-            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 3.", style = "margin-top: 8px; color: #4a5568;")
+            plotOutput("chart_3", height = 500),
+            p(tags$b("Insight: "), "Annual median wages for the same occupation can vary substantially across metropolitan areas. Training and development managers have the 
+            largest wage gap, ranging from approximately $78,000 to $232,000. Registered nurses and several other management occupations also experience large wage differences. 
+            This suggests that geographic location plays an important role in earnings, 
+              even among workers in the same occupation. However, these differences do not account for local costs of living.", style = "margin-top: 8px; color: #4a5568;")
           )
         ),
 
         # Charts 4 & 5
         fluidRow(
           box(
-            title = "Chart 4: TODO (e.g., Dumbbell Range Plot or Horizontal Bar Chart)",
+            title = "Chart 4:Chart 4: Occupational Specialization)",
             status = "primary", solidHeader = TRUE, width = 6,
-            plotOutput("chart_4", height = 330),
-            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 4.", style = "margin-top: 8px; color: #4a5568;")
+            plotOutput("chart_4", height = 500),
+            p(tags$b("Insight: "), "Occupational specialization varies considerably across metropolitan areas. Political scientists in Washington have the highest location quotient of 32.5,
+              meaning they are 32.5 times as concentrated in Washington as they are nationally. Las Vegas specializes heavily in gambling-related occupations, while Boston specializes in 
+              biochemistry and San Jose in computer hardware engineering. These patterns reflect the different industries and economic activities that characterize each metropolitan area.", style = "margin-top: 8px; color: #4a5568;")
           ),
           box(
-            title = "Chart 5: TODO (e.g., Scatter / Bubble Plot or State Density)",
+            title = "Chart 5: Specialization vs. Relative Pay",
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("chart_5", height = 330),
-            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 5.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "), "Higher occupational specialization does not necessarily correspond to higher wages. Some occupations with high location quotients earn close to or below their 
+              wage benchmark, while some less specialized occupations earn substantially above it. San Jose and Washington appear to have more occupations with high wage premiums compared to 
+              Detroit and Las Vegas. Overall, the plot suggests that occupational specialization alone does not explain geographic wage differences.", style = "margin-top: 8px; color: #4a5568;")
           )
         ),
 
         # Chart 6
         fluidRow(
           box(
-            title = "Chart 6: TODO (e.g., Choropleth Map, Treemap, or Beeswarm Plot)",
+            title = "Chart 6: Industry Employment Concentration",
             status = "primary", solidHeader = TRUE, width = 12,
             plotOutput("chart_6", height = 340),
-            p(tags$b("Insight: "), "TODO: Write your plain-English insight for Chart 6.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "), "Healthcare and social assistance accounts for the largest share of employment among the three selected industries in all five counties, with Boston having the 
+              highest percentage at 21.5%. San Jose has the highest concentration of information, technology, and media employment at 8.3%, while Las Vegas has the highest retail employment 
+              share at 9.7%. These differences highlight how local economies rely on different industries. However, these percentages represent the selected central counties rather than the 
+              entire metropolitan areas.", style = "margin-top: 8px; color: #4a5568;")
           )
         )
       ),
@@ -783,9 +801,11 @@ ui <- dashboardPage(
             title = "Enter Values for Live Prediction (predict())",
             status = "primary", solidHeader = TRUE, width = 4,
             # TODO: Replace these controls with the exact predictors in your lm()
-            selectInput("pred_industry", "Category / Sector", choices = filter_choices),
-            numericInput("pred_estabs", "Number of Establishments", value = 200, min = 1, max = 50000),
-            sliderInput("pred_wpe", "Workers per Establishment", min = 2, max = 250, value = 25)
+            selectInput("pred_metro", "Metropolitan Area",
+                        choices = filter_choices),
+            sliderInput("pred_lq", "Location Quotient",
+                        min = 0.1, max = 32.5,
+                        value = 1, step = 0.1)
           ),
           box(
             title = "Live Prediction & Benchmark Comparison",
@@ -809,13 +829,18 @@ ui <- dashboardPage(
             title = "Linear Trend Plot (geom_smooth(method = 'lm'))",
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("lm_trend_plot", height = 330),
-            p(tags$b("Insight: "), "TODO: Interpret the direction and strength of your linear relationship.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Insight: "), "The residuals are generally centered around zero with no clear curved pattern, suggesting that a linear model is reasonable. 
+              However, the spread of residuals increases at higher fitted values, suggesting a violation of the constant variance assumption. Several large outliers
+              indicate that the model predicts some occupations poorly. Omitted variables, such as cost of living, education, experience, and occupation-specific 
+              characteristics, may explain some of the remaining variation.", style = "margin-top: 8px; color: #4a5568;")
           ),
           box(
             title = "Residual Diagnostic Plot (Residuals vs. Fitted)",
             status = "primary", solidHeader = TRUE, width = 6,
             plotOutput("lm_resid_plot", height = 330),
-            p(tags$b("Diagnostics & Limitations: "), "TODO: Comment on linearity, spread, outliers, and omitted variables.", style = "margin-top: 8px; color: #4a5568;")
+            p(tags$b("Diagnostics & Limitations: "), "There is a generally weak positive linear relationship between location quotient and wage premium.
+              Washington has the steepest positive slope, while Detroit shows a slight negative relationship. The large spread of observations around the 
+              regression lines suggests that occupational specialization alone is not a strong predictor of relative pay.", style = "margin-top: 8px; color: #4a5568;")
           )
         )
       )
@@ -871,48 +896,229 @@ server <- function(input, output, session) {
   }, striped = TRUE, width = "100%")
 
   # --- TAB 2 OUTPUTS (Interactive Explorer, Task 3 & 6+ Charts) --------------
-  # TODO: Create a reactive() that filters your cleaned dataset using input$selected_industry / input$min_emp
-  # filtered_data <- reactive({ ... })
+  filtered_data <- reactive({
+    data <- oews_selected |>
+      filter(tot_emp >= input$min_emp)
+    
+    if (input$selected_industry != "All") {
+      data <- data |>
+        filter(metro == input$selected_industry)
+    }
+    
+    data
+  })
 
-  output$kpi_total_emp <- renderValueBox({
-    # TODO: Compute a dynamic summary KPI from your reactive filtered dataset
-    valueBox("TODO", "Active Selection KPI 1", color = "light-blue", width = NULL)
-  })
-  output$kpi_weighted_avg <- renderValueBox({
-    # TODO (Task 3): Compute your weighted average here (e.g., employment-weighted wage or workplace size)
-    valueBox("TODO", "Weighted Average (Task 3)", color = "teal", width = NULL)
-  })
+    output$kpi_total_emp <- renderValueBox({
+      valueBox(
+        comma(sum(qcew_clean |>
+                    filter(industry_label != "Total_All_Industries") |>
+                    pull(annual_avg_emplvl))),
+        "Total Employment",
+        color = "light-blue", width = NULL
+      )
+    })
+    output$kpi_weighted_avg <- renderValueBox({
+      data <- qcew_clean |>
+        filter(industry_label != "Total_All_Industries")
+      
+      valueBox(
+        dollar(sum(data$total_annual_wages) /
+                 (52 * sum(data$annual_avg_emplvl))),
+        "Weighted Average Weekly Wage",
+        color = "teal", width = NULL
+      )
+    })
   output$kpi_unweighted_med <- renderValueBox({
-    # TODO (Task 3): Compute your unweighted geographic median here
-    valueBox("TODO", "Unweighted Median (Task 3)", color = "purple", width = NULL)
+    valueBox(
+      dollar(median(qcew_clean |>
+                      filter(industry_label != "Total_All_Industries") |>
+                      pull(annual_avg_wkly_wage))),
+      "Unweighted Median Weekly Wage",
+      color = "purple", width = NULL
+    )
   })
 
   output$task3_table <- renderTable({
-    # TODO (Task 3): Group by industry/category and compute unweighted median, weighted average, and % gap
+      weighted_summary <- qcew_clean |>
+        filter(industry_label != "Total_All_Industries") |>
+        group_by(industry_label) |>
+        summarise(
+          unweighted_median = median(annual_avg_wkly_wage),
+          weighted_avg = sum(total_annual_wages) /
+            (52 * sum(annual_avg_emplvl))
+        )
     tibble(
-      Group = "TODO: Group by industry or category",
-      `Unweighted Median` = "TODO",
-      `Weighted Average`  = "TODO",
-      `Gap (%)`           = "TODO"
-    )
+      Group = weighted_summary$industry_label,
+      `Unweighted Median` = weighted_summary$unweighted_median,
+      `Weighted Average`  = weighted_summary$weighted_avg,
+      `Gap (%)`           = 100 * (weighted_summary$weighted_avg - 
+                                     weighted_summary$unweighted_median) /
+                                     weighted_summary$unweighted_median
+                            )
   }, striped = TRUE, width = "100%")
 
   # TODO: Replace each placeholder_plot(...) below with your real ggplot2 charts!
-  output$chart_1 <- renderPlot({ placeholder_plot("TODO: Add Chart 1 (e.g., Violin + Boxplot + Weighted Mean)") }, res = 96)
-  output$chart_2 <- renderPlot({ placeholder_plot("TODO: Add Chart 2 (e.g., Indexed Line or Histogram + Density)") }, res = 96)
-  output$chart_3 <- renderPlot({ placeholder_plot("TODO: Add Chart 3 (e.g., Calendar Heatmap or Faceted Small Multiples)") }, res = 96)
-  output$chart_4 <- renderPlot({ placeholder_plot("TODO: Add Chart 4 (e.g., Dumbbell Range or Horizontal Bar Chart)") }, res = 96)
-  output$chart_5 <- renderPlot({ placeholder_plot("TODO: Add Chart 5 (e.g., Scatter / Bubble Plot or State Density)") }, res = 96)
-  output$chart_6 <- renderPlot({ placeholder_plot("TODO: Add Chart 6 (e.g., Choropleth Map, Treemap, or Beeswarm Plot)") }, res = 96)
-
+  output$chart_1 <- renderPlot({
+    wage_data <- qcew_clean |>
+      filter(industry_label != "Total_All_Industries")
+    
+    weighted_summary <- wage_data |>
+      group_by(industry_label) |>
+      summarise(
+        weighted_avg = sum(total_annual_wages) /
+          (52 * sum(annual_avg_emplvl))
+      )
+    
+    ggplot(wage_data, aes(x = industry_label,
+                          y = annual_avg_wkly_wage)) +
+      geom_boxplot(outlier.size = 1, outlier.alpha = 0.3) +
+      geom_point(data = weighted_summary,
+                 aes(y = weighted_avg),
+                 color = "red", size = 3) +
+      scale_y_continuous(labels = dollar) +
+      scale_x_discrete(labels = c(
+        "Healthcare_Social_Assistance" = "Healthcare\n& Social Assistance",
+        "Information_Tech_Media" = "Information,\nTech & Media",
+        "Retail_Trade" = "Retail Trade"
+      )) +
+      labs(
+        title = "Typical County vs. Typical Worker",
+        subtitle = "Red points represent employment-weighted averages",
+        x = "Industry",
+        y = "Weekly Wage"
+      ) +
+      theme_bls()
+  }, res = 96)
+  output$chart_2 <- output$chart_2 <- renderPlot({
+    ggplot(filtered_data(), aes(x = wage_premium)) +
+      geom_histogram(aes(y = after_stat(density)),
+                     bins = 30,
+                     fill = "lightblue",
+                     color = "white") +
+      geom_density(color = "darkblue", linewidth = 1) +
+      geom_vline(xintercept = 0, linetype = "dashed") +
+      labs(
+        title = "Distribution of Occupational Wage Premiums",
+        subtitle = "Relative pay compared to the occupational wage benchmark",
+        x = "Wage Premium (%)",
+        y = "Density",
+        caption = "Source: U.S. Bureau of Labor Statistics"
+      ) +
+      theme_bls()
+  }, res = 96)
+  output$chart_3 <- renderPlot({
+    wage_ranges <- oews_selected |>
+      filter(tot_emp >= input$min_emp) |>
+      group_by(occ_code, occ_title) |>
+      filter(n_distinct(metro) == 5) |>
+      summarise(
+        min_wage = min(a_median),
+        max_wage = max(a_median),
+        wage_gap = max_wage - min_wage,
+        .groups = "drop"
+      ) |>
+      slice_max(wage_gap, n = 10, with_ties = FALSE)
+    
+    ggplot(wage_ranges,
+           aes(y = reorder(occ_title, wage_gap))) +
+      geom_segment(aes(x = min_wage, xend = max_wage,
+                       yend = occ_title),
+                   color = "gray", linewidth = 1) +
+      geom_point(aes(x = min_wage, color = "Lowest"),
+                 size = 3) +
+      geom_point(aes(x = max_wage, color = "Highest"),
+                 size = 3) +
+      scale_x_continuous(labels = dollar) +
+      scale_y_discrete(labels = function(x)
+        str_wrap(x, width = 25)) +
+      labs(
+        title = "Geographic Wage Gaps",
+        subtitle = "10 occupations with the largest wage differences",
+        x = "Annual Median Wage ($)",
+        y = "Occupation",
+        color = "Metro Wage",
+        caption = "Source: U.S. Bureau of Labor Statistics"
+      ) +
+      theme_bls()
+  }, res = 96)
+  output$chart_4 <- renderPlot({
+    top_occupations <- filtered_data() |>
+      slice_max(loc_quotient, n = 10, with_ties = FALSE)
+    
+    ggplot(top_occupations,
+           aes(x = reorder(occ_title, loc_quotient),
+               y = loc_quotient, fill = metro)) +
+      geom_col() +
+      geom_hline(yintercept = 1, linetype = "dashed") +
+      coord_flip() +
+      scale_x_discrete(labels = function(x)
+        str_wrap(x, width = 25)) +
+      labs(
+        title = "Most Specialized Occupations",
+        subtitle = "Top 10 occupations by location quotient",
+        x = "Occupation",
+        y = "Location Quotient",
+        fill = "Metro",
+        caption = "Source: U.S. Bureau of Labor Statistics"
+      ) +
+      theme_bls()
+  }, res = 96)
+  output$chart_5 <- renderPlot({
+    ggplot(filtered_data(),
+           aes(x = loc_quotient, y = wage_premium,
+               size = tot_emp, color = metro)) +
+      geom_point(alpha = 0.5) +
+      geom_hline(yintercept = 0, linetype = "dashed") +
+      geom_vline(xintercept = 1, linetype = "dashed") +
+      labs(
+        title = "Specialization vs. Relative Pay",
+        subtitle = "Bubble size represents occupational employment",
+        x = "Location Quotient",
+        y = "Wage Premium (%)",
+        size = "Employment",
+        color = "Metro",
+        caption = "Source: U.S. Bureau of Labor Statistics"
+      ) +
+      theme_bls()
+  }, res = 96)
+  output$chart_6 <- renderPlot({
+    ggplot(qcew_selected,
+           aes(x = metro, y = industry_clean,
+               fill = industry_percentage)) +
+      geom_tile(color = "white") +
+      geom_text(aes(label = paste0(
+        round(industry_percentage, 1), "%")),
+        color = "black", size = 4) +
+      scale_fill_gradient(low = "white", high = "steelblue") +
+      scale_y_discrete(labels = function(x)
+        str_wrap(x, width = 25)) +
+      labs(
+        title = "Industry Employment Concentration",
+        subtitle = "Private-sector industry shares across selected central counties",
+        x = "Metropolitan Area (Central County)",
+        y = "Industry",
+        fill = "Employment (%)",
+        caption = "Source: U.S. Bureau of Labor Statistics"
+      ) +
+      theme_bls()
+  }, res = 96)
   # --- TAB 3A OUTPUT: STATISTICAL HYPOTHESIS TEST (Task 5A) ------------------
   output$hypothesis_test_table <- renderTable({
+    metro_test <- my_test_summary |>
+      filter(term == "metro")
     # TODO: Replace with your real t.test(), aov(), chisq.test(), or cor.test() results
     tibble(
-      Test = "TODO: Your Module 18 Test",
-      `H0 vs. H1` = "TODO: State H0 and H1 in plain English",
-      `Statistic & p-value` = "TODO",
-      `Plain-English Conclusion` = "TODO: Explain what the p-value means in everyday terms"
+      Test = "ANOVA test",
+      `H0 vs. H1` = "Null hypothesis: After accounting for occupation differences, average relative pays are equal across all 5 metropolitan areas. 
+      Alternative hypothesis: After accounting for differences between occupations, average relative pay differs between at least two metropolitan areas.",
+      `Statistic & p-value` = paste(
+      "F-statistic:", round(metro_test$statistic, 2),
+      "p-value:", format(metro_test$p.value, scientific = TRUE)
+    ),
+      `Plain-English Conclusion` = "The p-value 1.01e-310 is the probability of obtaining an F-statistic of 499 or greater, assuming the null hypothesis is true. 
+      Since this p-value is much smaller than the significance level of 0.05,
+      we reject the null hypothesis and conclude that there is statistically significant evidence that average relative pay differs 
+      across metropolitan areas after accounting for occupation."
     )
   }, striped = TRUE, width = "100%")
 
@@ -929,28 +1135,137 @@ server <- function(input, output, session) {
   #   my_lm_tidy   <- broom::tidy(my_lm)
   #   my_lm_aug    <- broom::augment(my_lm, data = your_clean_df)
   # --- YOUR CODE HERE (STEP 7: Fit lm() Model) --------------------------------
-
+  my_lm <- lm(wage_premium ~ loc_quotient + metro, data = oews_selected)
+  my_lm_glance <- broom::glance(my_lm)
+  my_lm_tidy <- broom::tidy(my_lm)
+  my_lm_aug <- broom::augment(my_lm, data = oews_selected)
+  print(my_lm_glance)
+  print(my_lm_tidy)
 
   # --- END STEP 7 -------------------------------------------------------------
 
-  output$kpi_r2    <- renderValueBox({ valueBox("TODO", "Adjusted R² (from broom::glance)", color = "light-blue", width = NULL) })
-  output$kpi_n     <- renderValueBox({ valueBox("TODO", "Model Sample Size (N)", color = "teal", width = NULL) })
-  output$kpi_fstat <- renderValueBox({ valueBox("TODO", "F-Statistic & p-value", color = "green", width = NULL) })
+  output$kpi_r2 <- renderValueBox({
+    valueBox(
+      round(my_lm_glance$adj.r.squared, 3),
+      "Adjusted R²",
+      color = "light-blue", width = NULL
+    )
+  })
+  
+  output$kpi_n <- renderValueBox({
+    valueBox(
+      comma(my_lm_glance$nobs),
+      "Model Sample Size (N)",
+      color = "teal", width = NULL
+    )
+  })
+  
+  output$kpi_fstat <- renderValueBox({
+    valueBox(
+      paste0(
+        round(my_lm_glance$statistic, 1),
+        " (p < 0.001)"
+      ),
+      "F-Statistic & p-value",
+      color = "green", width = NULL
+    )
+  })
 
   output$lm_coef_table <- renderTable({
-    # TODO: Return broom::tidy(my_lm) with plain-English slope interpretations
-    tibble(Term = "TODO", Estimate = "-", `p-value` = "-", `Plain-English Meaning` = "Run broom::tidy(my_lm) here")
+    my_lm_tidy |>
+      mutate(
+        Meaning = case_when(
+          term == "(Intercept)" ~ "Predicted wage premium in Boston when LQ is zero.",
+          term == "loc_quotient" ~ "Change in wage premium for a one-unit increase in LQ, holding metro constant.",
+          term == "metroDetroit" ~ "Difference in wage premium between Detroit and Boston.",
+          term == "metroLas Vegas" ~ "Difference in wage premium between Las Vegas and Boston.",
+          term == "metroSan Jose" ~ "Difference in wage premium between San Jose and Boston.",
+          term == "metroWashington" ~ "Difference in wage premium between Washington and Boston."
+        )
+      ) |>
+      transmute(
+        Term = term,
+        Estimate = round(estimate, 3),
+        `Std. Error` = round(std.error, 3),
+        `t-statistic` = round(statistic, 3),
+        `p-value` = format.pval(p.value, digits = 3),
+        `Plain-English Meaning` = Meaning
+      )
   }, striped = TRUE, width = "100%")
-
+  pred_ci <- reactive({
+    user_row <- tibble(
+      loc_quotient = input$pred_lq,
+      metro = input$pred_metro
+    )
+    
+    predict(my_lm, newdata = user_row,
+            interval = "confidence")
+  })
   output$pred_table <- renderTable({
-    # TODO: Build a 1-row newdata tibble from input$pred_* and call predict(my_lm, newdata, interval = "confidence")
-    tibble(Metric = c("Predicted Wage", "95% Confidence Interval", "Benchmark Comparison"),
-           Value  = c("TODO: call predict(my_lm, newdata)", "TODO", "TODO"))
+    prediction <- pred_ci()
+    
+    tibble(
+      Metric = c("Predicted Wage Premium",
+                 "95% Confidence Interval",
+                 "Benchmark Comparison"),
+      Value = c(
+        paste0(round(prediction[1, "fit"], 2), "%"),
+        paste0(round(prediction[1, "lwr"], 2), "% to ",
+               round(prediction[1, "upr"], 2), "%"),
+        ifelse(prediction[1, "fit"] > 0,
+               "Above occupational wage benchmark",
+               "At or below occupational wage benchmark")
+      )
+    )
   }, striped = TRUE, width = "100%")
 
-  output$pred_plot     <- renderPlot({ placeholder_plot("TODO: Plot industry distribution with vertical line at predicted wage") }, res = 96)
-  output$lm_trend_plot <- renderPlot({ placeholder_plot("TODO: Add scatter + geom_smooth(method = 'lm')") }, res = 96)
-  output$lm_resid_plot <- renderPlot({ placeholder_plot("TODO: Add Residuals vs. Fitted diagnostic plot (broom::augment)") }, res = 96)
+  output$pred_plot <- renderPlot({
+    ggplot(oews_selected |>
+             filter(metro == input$pred_metro),
+           aes(x = wage_premium)) +
+      geom_histogram(bins = 30, fill = "lightblue",
+                     color = "white") +
+      geom_vline(xintercept = pred_ci()[1, "fit"],
+                 color = "red", linewidth = 1) +
+      geom_vline(xintercept = 0, linetype = "dashed") +
+      labs(
+        title = "Predicted vs. Observed Wage Premiums",
+        subtitle = "Red line represents the predicted wage premium",
+        x = "Wage Premium (%)",
+        y = "Number of Occupations",
+        caption = "Source: U.S. Bureau of Labor Statistics"
+      ) +
+      theme_bls()
+  }, res = 96)
+  output$lm_trend_plot <- renderPlot({
+    ggplot(oews_selected,
+           aes(x = loc_quotient, y = wage_premium,
+               color = metro)) +
+      geom_point(alpha = 0.3) +
+      geom_smooth(method = "lm", se = FALSE) +
+      labs(
+        title = "Specialization and Relative Pay",
+        subtitle = "Linear trends by metropolitan area",
+        x = "Location Quotient",
+        y = "Wage Premium (%)",
+        color = "Metro",
+        caption = "Source: U.S. Bureau of Labor Statistics"
+      ) +
+      theme_bls()
+  }, res = 96)
+  output$lm_resid_plot <- renderPlot({
+    ggplot(my_lm_aug, aes(x = .fitted, y = .resid)) +
+      geom_point(alpha = 0.3, color = "steelblue") +
+      geom_hline(yintercept = 0, linetype = "dashed",
+                 color = "red") +
+      labs(
+        title = "Residuals vs. Fitted Values",
+        x = "Fitted Wage Premium (%)",
+        y = "Residual (Percentage Points)",
+        caption = "Source: U.S. Bureau of Labor Statistics"
+      ) +
+      theme_bls()
+  }, res = 96)
 }
 
 # ==============================================================================
